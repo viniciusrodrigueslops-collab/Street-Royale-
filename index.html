@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Street Royale — FPS</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101820;color:#fff;font-family:Arial,sans-serif;text-align:center;overflow:hidden}
+header{padding:8px}h1{margin:2px;color:#80e36b;letter-spacing:2px;font-size:24px}
+#hud{display:flex;justify-content:space-around;gap:5px;padding:4px;font-weight:bold;font-size:14px}
+.pill{background:#24323c;border-radius:18px;padding:7px 10px}
+#stage{position:relative;width:100vw;max-width:900px;margin:auto}
+canvas{display:block;width:100%;height:auto;aspect-ratio:16/10;background:#263b35;touch-action:none}
+#overlay{position:absolute;inset:0;background:#07110de8;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:20px}
+#overlay h2{color:#80e36b}#overlay p{max-width:440px;line-height:1.4}
+button{border:0;border-radius:10px;background:#80e36b;color:#102018;font-weight:bold;font-size:16px;padding:12px 17px;touch-action:none}
+#controls{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;max-width:900px;margin:auto}
+.pad{display:grid;grid-template-columns:46px 46px 46px;grid-template-rows:42px 42px;gap:4px}
+.pad button{padding:2px;font-size:18px}.up{grid-column:2}.left{grid-column:1;grid-row:2}.down{grid-column:2;grid-row:2}.right{grid-column:3;grid-row:2}
+#fire{height:76px;width:88px;border-radius:50%;background:#ffb347}
+#look{color:#b8c5ca;font-size:12px;max-width:170px}
+@media(min-width:700px){#controls{padding:10px 30px}}
+</style>
+</head>
+<body>
+<header><h1>STREET ROYALE</h1><div style="font-size:13px;color:#c9d3dc">BATTLE ROYALE • PRIMEIRA PESSOA</div></header>
+<div id="hud"><div class="pill">❤️ Vida: <span id="hp">100</span></div><div class="pill">👥 Jogadores: <span id="left">5</span></div><div class="pill">⭐ Pontos: <span id="score">0</span></div></div>
+<div id="stage">
+<canvas id="game" width="800" height="500"></canvas>
+<div id="overlay"><h2 id="title">STREET ROYALE FPS</h2><p id="desc">Jogue em primeira pessoa! Explore a arena, mire nos adversários e tente ser o último jogador. Esta versão é uma demonstração contra 4 bots.</p><button id="start">JOGAR</button></div>
+</div>
+<div id="controls">
+<div class="pad">
+<button class="up" data-key="forward">▲</button><button class="left" data-key="left">◀</button><button class="down" data-key="back">▼</button><button class="right" data-key="right">▶</button>
+</div>
+<div id="look">Arraste o dedo na tela para olhar para os lados.</div>
+<button id="fire">ATIRAR</button>
+</div>
+<script>
+(()=>{
+const c=document.getElementById('game'),g=c.getContext('2d'),W=c.width,H=c.height;
+const map=[
+"1111111111111111",
+"1000000000000001",
+"1000110001100001",
+"1000000000000001",
+"1011000000011001",
+"1000000000000001",
+"1000110001100001",
+"1000000000000001",
+"1111111111111111"
+];
+const cell=3, mw=16,mh=9;
+let px=7.5,py=6.6,angle=-Math.PI/2,hp=100,score=0,bots=[],shots=[],active=false,keys={},fire=false,last=0,flash=0,dragX=null;
+const hpEl=document.getElementById('hp'),leftEl=document.getElementById('left'),scoreEl=document.getElementById('score'),overlay=document.getElementById('overlay');
+function wall(x,y){let mx=Math.floor(x),my=Math.floor(y);return mx<0||my<0||mx>=mw||my>=mh||map[my][mx]==='1'}
+function reset(){px=7.5;py=6.6;angle=-Math.PI/2;hp=100;score=0;shots=[];bots=[{x:2.5,y:2.5,hp:100,alive:true,t:0},{x:13.5,y:2.5,hp:100,alive:true,t:0},{x:2.5,y:6.5,hp:100,alive:true,t:0},{x:13.5,y:6.5,hp:100,alive:true,t:0}];hud()}
+function hud(){hpEl.textContent=Math.max(0,hp);leftEl.textContent=1+bots.filter(b=>b.alive).length;scoreEl.textContent=score}
+function move(dx,dy){let nx=px+dx,ny=py+dy;if(!wall(nx,py))px=nx;if(!wall(px,ny))py=ny}
+function cast(a){let d=0;while(d<20){d+=.035;let x=px+Math.cos(a)*d,y=py+Math.sin(a)*d;if(wall(x,y))return d}return 20}
+function draw(){
+let sky=g.createLinearGradient(0,0,0,H/2);sky.addColorStop(0,'#172632');sky.addColorStop(1,'#71828a');g.fillStyle=sky;g.fillRect(0,0,W,H/2);
+let floor=g.createLinearGradient(0,H/2,0,H);floor.addColorStop(0,'#58645c');floor.addColorStop(1,'#1d3029');g.fillStyle=floor;g.fillRect(0,H/2,W,H/2);
+const z=new Array(W);
+for(let x=0;x<W;x++){let a=angle+(x/W-.5)*Math.PI/2.6,d=cast(a);z[x]=d;let h=Math.min(H,H/(d*.72));let shade=Math.max(45,175-d*12);g.fillStyle=`rgb(${shade*.68},${shade*.82},${shade})`;g.fillRect(x,(H-h)/2,1,h)}
+// bots rendered as simple visible sci-fi opponents, depth sorted
+let visible=bots.filter(b=>b.alive).map(b=>{let dx=b.x-px,dy=b.y-py;let d=Math.hypot(dx,dy);let rel=Math.atan2(Math.sin(Math.atan2(dy,dx)-angle),Math.cos(Math.atan2(dy,dx)-angle));return {b,d,rel}}).filter(o=>Math.abs(o.rel)<.8&&o.d<cast(angle+o.rel)+.3).sort((a,b)=>b.d-a.d);
+for(const o of visible){let sx=W/2+Math.tan(o.rel)*W/1.35,sz=Math.min(170,H/(o.d*.9));if(sx<0||sx>W)continue;g.fillStyle='#d94d55';g.fillRect(sx-sz*.22,H/2-sz*.25,sz*.44,sz*.72);g.fillStyle='#f1c7a0';g.beginPath();g.arc(sx,H/2-sz*.35,sz*.16,0,Math.PI*2);g.fill();g.fillStyle='#202b32';g.fillRect(sx-sz*.25,H/2+sz*.5,sz*.5,sz*.12);g.fillStyle='#fff';g.fillRect(sx-sz*.22,H/2-sz*.58,sz*.44,5);g.fillStyle='#70e36b';g.fillRect(sx-sz*.22,H/2-sz*.58,sz*.44*o.b.hp/100,5)}
+// simple first-person sci-fi blaster silhouette
+g.fillStyle='#202a32';g.beginPath();g.moveTo(W*.43,H);g.lineTo(W*.46,H*.79);g.lineTo(W*.54,H*.79);g.lineTo(W*.58,H);g.fill();g.fillStyle='#7b929a';g.fillRect(W*.485,H*.76,W*.03,H*.2);
+g.strokeStyle='#ffffffaa';g.lineWidth=2;g.beginPath();g.moveTo(W/2-12,H/2);g.lineTo(W/2+12,H/2);g.moveTo(W/2,H/2-12);g.lineTo(W/2,H/2+12);g.stroke();
+if(flash>0){g.fillStyle='#ffe48a';g.beginPath();g.arc(W/2,H*.76,18,0,Math.PI*2);g.fill();flash--}
+}
+function shoot(){let now=performance.now();if(now-last<350)return;last=now;flash=5;let target=null,best=.09;for(let b of bots){if(!b.alive)continue;let a=Math.atan2(b.y-py,b.x-px),rel=Math.atan2(Math.sin(a-angle),Math.cos(a-angle)),d=Math.hypot(b.x-px,b.y-py);if(Math.abs(rel)<best&&d<cast(angle+rel)+.5){best=Math.abs(rel);target=b}}if(target){target.hp-=34;if(target.hp<=0){target.alive=false;score+=100}}hud()}
+function tick(){if(!active)return;let speed=.055;if(keys.forward)move(Math.cos(angle)*speed,Math.sin(angle)*speed);if(keys.back)move(-Math.cos(angle)*speed,-Math.sin(angle)*speed);if(keys.left)move(Math.cos(angle-Math.PI/2)*speed,Math.sin(angle-Math.PI/2)*speed);if(keys.right)move(Math.cos(angle+Math.PI/2)*speed,Math.sin(angle+Math.PI/2)*speed);
+for(let b of bots){if(!b.alive)continue;b.t++;let d=Math.hypot(px-b.x,py-b.y);if(d>2.5){let a=Math.atan2(py-b.y,px-b.x);let nx=b.x+Math.cos(a)*.012,ny=b.y+Math.sin(a)*.012;if(!wall(nx,b.y))b.x=nx;if(!wall(b.x,ny))b.y=ny}if(b.t%95===0&&d<7&&Math.random()<.7){hp-=8;hud()}}
+if(fire)shoot();draw();if(hp<=0||bots.every(b=>!b.alive)){active=false;overlay.style.display='flex';document.getElementById('title').textContent=hp>0?'VOCÊ VENCEU!':'FIM DE JOGO';document.getElementById('desc').textContent=hp>0?'Você venceu a partida!':'Tente novamente e sobreviva na arena.';document.getElementById('start').textContent='JOGAR NOVAMENTE';return}requestAnimationFrame(tick)}
+document.getElementById('start').onclick=()=>{reset();overlay.style.display='none';active=true;draw();requestAnimationFrame(tick)};
+document.addEventListener('keydown',e=>{let k=e.key.toLowerCase();if(k==='w'||k==='arrowup')keys.forward=true;if(k==='s'||k==='arrowdown')keys.back=true;if(k==='a'||k==='arrowleft')keys.left=true;if(k==='d'||k==='arrowright')keys.right=true});
+document.addEventListener('keyup',e=>{let k=e.key.toLowerCase();if(k==='w'||k==='arrowup')keys.forward=false;if(k==='s'||k==='arrowdown')keys.back=false;if(k==='a'||k==='arrowleft')keys.left=false;if(k==='d'||k==='arrowright')keys.right=false});
+document.querySelectorAll('[data-key]').forEach(el=>{let k=el.dataset.key;el.onpointerdown=e=>{e.preventDefault();keys[k]=true};['pointerup','pointerleave','pointercancel'].forEach(ev=>el.addEventListener(ev,e=>{e.preventDefault();keys[k]=false}))});
+let f=document.getElementById('fire');f.onpointerdown=e=>{e.preventDefault();fire=true};['pointerup','pointerleave','pointercancel'].forEach(ev=>f.addEventListener(ev,()=>fire=false));
+c.addEventListener('pointerdown',e=>{dragX=e.clientX});c.addEventListener('pointermove',e=>{if(dragX!==null&&active){angle+=(e.clientX-dragX)*.008;dragX=e.clientX}});['pointerup','pointercancel','pointerleave'].forEach(ev=>c.addEventListener(ev,()=>dragX=null));
+reset();draw();
+})();
+</script>
+</body></html>
